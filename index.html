@@ -21,7 +21,9 @@
       --blue: #2563eb;
       --green: #10b981;
     }
+
     * { box-sizing: border-box; margin: 0; padding: 0; }
+
     body {
       font-family: 'Prompt', sans-serif;
       background: radial-gradient(circle at top left, #1c0d14 0%, var(--bg-base) 40%, #091324 100%);
@@ -100,6 +102,7 @@
       border-radius: 3px;
       cursor: pointer;
       transition: 0.15s;
+      white-space: nowrap;
     }
     .btn:hover { background: #1f2b42; border-color: #64748b; }
     .btn-primary {
@@ -143,6 +146,10 @@
       padding: 7px 10px;
       border-radius: 3px;
       height: 36px;
+    }
+    input[type="text"]:focus, input[type="date"]:focus, textarea:focus {
+      outline: none;
+      border-color: #3b82f6;
     }
     textarea { height: auto; resize: vertical; }
 
@@ -300,11 +307,34 @@
       display: flex;
       justify-content: space-between;
       align-items: center;
-      margin-bottom: 10px;
-      padding-bottom: 8px;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-bottom: 12px;
+      padding-bottom: 10px;
       border-bottom: 1px solid var(--border);
     }
     .panel-header h2 { font-size: 0.96rem; font-weight: 600; }
+
+    .history-toolbar {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .search-box {
+      width: 250px !important;
+      height: 34px !important;
+      padding: 5px 10px !important;
+      font-size: 0.8rem !important;
+    }
+    @media (max-width: 640px) { .search-box { width: 100% !important; } }
+    .filter-count {
+      font-size: 0.76rem;
+      color: var(--muted);
+      padding: 0 4px;
+      white-space: nowrap;
+    }
+
     .remark-footer {
       display: flex;
       justify-content: space-between;
@@ -318,6 +348,7 @@
     th, td { border: 1px solid var(--border); padding: 8px 10px; text-align: left; }
     th { background: #141c2b; color: #cbd5e1; font-weight: 600; }
     tr:hover td { background: rgba(255,255,255,0.02); }
+    .empty-row { text-align: center; color: var(--muted); padding: 16px; }
   </style>
 </head>
 <body>
@@ -330,17 +361,17 @@
         </div>
         <div>
           <div class="brand-row">
-            <span class="tag-eeci">Station iSmart Motor TESTBED</span>
-            <span class="tag-sync" id="syncBadge">Google Sheets: พร้อมบันทึก</span>
+            <span class="tag-eeci">Station iSmart Motor</span>
+            <span class="tag-sync" id="syncBadge">พร้อมบันทึก</span>
           </div>
-          <h1>แบบตรวจสอบและบำรุงรักษาอุปกรณ์ประจำสถานี</h1>
+          <h1>แบบตรวจสอบและบำรุงรักษาอุปกรณ์</h1>
           <p class="sub">ตรวจสอบอุปกรณ์ • ตรวจระบบวัด • ตรวจการทำงานของโปรแกรมและ Dashboard</p>
         </div>
       </div>
       <div class="action-bar">
-        <button class="btn" onclick="markAllOK()">เลือก "ปกติ" ทั้งหมด</button>
-        <button class="btn" onclick="clearForm()">ล้างค่า</button>
-        <button class="btn btn-primary" onclick="submitChecksheet()">บันทึกผลลง Google Sheets</button>
+        <button class="btn" type="button" onclick="markAllOK()">เลือก "ปกติ" ทั้งหมด</button>
+        <button class="btn" type="button" onclick="clearForm()">ล้างค่า</button>
+        <button class="btn btn-primary" type="button" onclick="submitChecksheet()">บันทึกผล</button>
       </div>
     </div>
 
@@ -385,8 +416,8 @@
       </div>
       <textarea id="remark" rows="2" placeholder="บันทึกรายการที่พบความผิดปกติ สาเหตุ และแนวทางแก้ไข..."></textarea>
       <div class="remark-footer">
-        <span style="font-size:0.78rem; color:var(--muted);">* ข้อมูลจะถูกบันทึกเข้าแท็บ <strong>motor_checksheet_logs</strong> บน Google Sheets อัตโนมัติ</span>
-        <button class="btn btn-primary" onclick="submitChecksheet()">บันทึกผลลง Google Sheets</button>
+        <span style="font-size:0.78rem; color:var(--muted);">* ข้อมูลจะถูกบันทึกเข้า <strong>motor_checksheet</strong></span>
+        <button class="btn btn-primary" type="button" onclick="submitChecksheet()">บันทึกผล</button>
       </div>
     </div>
 
@@ -394,7 +425,18 @@
     <div class="bottom-panel">
       <div class="panel-header">
         <h2>ประวัติการบันทึกผลการตรวจสอบ (Equipment Inspection Record)</h2>
-        <button class="btn" onclick="loadHistory()">รีเฟรชประวัติ</button>
+        <div class="history-toolbar">
+          <input
+            type="text"
+            id="historySearch"
+            class="search-box"
+            placeholder="ค้นหาวันที่, ผู้ตรวจ, รอบการตรวจ, หมายเหตุ..."
+            oninput="applyHistoryFilter()"
+          />
+          <button class="btn" type="button" onclick="clearSearch()">ล้างคำค้น</button>
+          <button class="btn" type="button" onclick="loadHistory()">รีเฟรชประวัติ</button>
+          <span class="filter-count" id="historyCount">0 รายการ</span>
+        </div>
       </div>
       <div class="table-wrap">
         <table>
@@ -499,6 +541,7 @@ const ALL_ITEMS = ALL_SECTIONS.flatMap(s =>
 );
 
 let answers = {};
+let allHistoryLogs = [];
 
 function renderSectionCard(sec) {
   return `
@@ -586,7 +629,8 @@ async function submitChecksheet() {
   const localHistory = JSON.parse(localStorage.getItem(LOCAL_KEY) || '[]');
   localHistory.unshift(record);
   localStorage.setItem(LOCAL_KEY, JSON.stringify(localHistory));
-  renderHistory(localHistory);
+  allHistoryLogs = localHistory;
+  applyHistoryFilter();
 
   const badge = document.getElementById('syncBadge');
   badge.textContent = 'Google Sheets: กำลังบันทึก...';
@@ -608,11 +652,66 @@ async function submitChecksheet() {
   }
 }
 
-function renderHistory(list) {
+function formatDateCell(val) {
+  if (!val) return '-';
+  const str = String(val);
+  if (/^\d{4}-\d{2}-\d{2}T/.test(str)) {
+    const d = new Date(str);
+    if (!isNaN(d.getTime())) {
+      return d.toLocaleDateString('th-TH', { year: 'numeric', month: '2-digit', day: '2-digit' });
+    }
+    return str.slice(0, 10);
+  }
+  return str;
+}
+
+function applyHistoryFilter() {
+  const qEl = document.getElementById('historySearch');
+  const q = (qEl ? qEl.value : '').trim().toLowerCase();
+
+  const filtered = (allHistoryLogs || []).filter(r => {
+    if (!q) return true;
+    const searchable = [
+      r.check_date,
+      formatDateCell(r.check_date),
+      r.inspector,
+      r.frequency,
+      r.remark
+    ]
+      .filter(Boolean)
+      .join(' ')
+      .toLowerCase();
+    return searchable.includes(q);
+  });
+
+  renderHistory(filtered, q.length > 0);
+}
+
+function clearSearch() {
+  const qEl = document.getElementById('historySearch');
+  if (qEl) qEl.value = '';
+  applyHistoryFilter();
+}
+
+function renderHistory(list, isFiltered = false) {
   const tbody = document.getElementById('historyBody');
-  tbody.innerHTML = list.map(r => `
+  const countEl = document.getElementById('historyCount');
+  const rows = list || [];
+
+  if (countEl) {
+    countEl.textContent = isFiltered
+      ? `พบ ${rows.length} / ${(allHistoryLogs || []).length} รายการ`
+      : `${rows.length} รายการ`;
+  }
+
+  if (rows.length === 0) {
+    tbody.innerHTML = '<tr><td colspan="7" class="empty-row">ไม่พบประวัติที่ตรงกับคำค้นหา</td></tr>';
+    return;
+  }
+
+  tbody.innerHTML = rows.map(r => `
     <tr>
-      <td>${r.check_date || '-'}</td>
+      <td>${formatDateCell(r.check_date)}</td>
       <td>${r.inspector || '-'}</td>
       <td>${r.frequency || '-'}</td>
       <td>${r.total_items ?? ALL_ITEMS.length}</td>
@@ -625,12 +724,15 @@ function renderHistory(list) {
 
 async function loadHistory() {
   const localHistory = JSON.parse(localStorage.getItem(LOCAL_KEY) || '[]');
-  renderHistory(localHistory);
+  allHistoryLogs = localHistory;
+  applyHistoryFilter();
+
   try {
     const res = await fetch(`${MOTOR_GAS_URL}?t=${Date.now()}`, { cache: 'no-store' });
     const data = await res.json();
     if (data && Array.isArray(data.logs) && data.logs.length > 0) {
-      renderHistory(data.logs);
+      allHistoryLogs = data.logs;
+      applyHistoryFilter();
     }
   } catch (err) {
     console.error('โหลดประวัติไม่สำเร็จ:', err);
